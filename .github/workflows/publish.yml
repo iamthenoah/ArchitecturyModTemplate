@@ -23,7 +23,7 @@ jobs:
         with:
           auth-token: ${{ secrets.MODRINTH_TOKEN }}
           slug: ${{ env.MODRINTH_ID }}
-          readme: docs/COVER.md
+          readme: COVER.md
 
   versions:
     runs-on: ubuntu-latest
@@ -43,8 +43,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  publish:
+  bump:
     needs: versions
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    strategy:
+      matrix:
+        game: ${{ fromJSON(needs.versions.outputs.versions) }}
+
+    env:
+      VERSION: ${{ matrix.game }}_${{ github.event.release.tag_name }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: versions/${{ matrix.game }}
+
+      - name: Write Properties
+        uses: christian-draeger/write-properties@1.1.0
+        with:
+          path: gradle.properties
+          property: modVersion
+          value: ${{ env.VERSION }}
+
+      - name: Commit Properties
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: Bump modVersion to ${{ env.VERSION }}
+          file_pattern: gradle.properties
+
+  publish:
+    needs: [versions, bump]
     runs-on: ubuntu-latest
 
     permissions:
@@ -71,13 +104,6 @@ jobs:
           path: master
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
-
-      - name: Write Properties
-        uses: christian-draeger/write-properties@1.1.0
-        with:
-          path: gradle.properties
-          property: modVersion
-          value: ${{ env.VERSION }}
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
