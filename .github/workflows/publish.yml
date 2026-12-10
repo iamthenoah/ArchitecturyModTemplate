@@ -1,22 +1,46 @@
 name: Publish
 
 on:
-  push:
-    branches:
-      - 'release/**'
-      - 'beta/**'
-      - 'alpha/**'
+  release:
+    types: [published]
 
 jobs:
-  publish:
+  branches:
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
 
+    outputs:
+      branches: ${{ steps.release.outputs.branches }}
+
+    steps:
+      - name: Read Release
+        id: release
+        run: | # tag=0.0.1-alpha -> branches=["alpha/1.20.1","alpha/1.21.1"]
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | grep "^${TAG##*-}/")
+          echo "branches=$(jq -Rnc '[inputs]' <<< "$branches")" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+
+  publish:
+    needs: branches
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(needs.branches.outputs.branches) }}
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -27,36 +51,10 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make Gradlew Executable
-        run: chmod +x ./gradlew
-
-      # branch `alpha/1.21.2` with `modVersion=0.0.1` gives `1.21.2_0.0.1-alpha`
-      - name: Read Version
-        id: version
-        run: |
-          channel="${GITHUB_REF_NAME%%/*}"
-          game_version="${GITHUB_REF_NAME#*/}"
-          mod_version="$(grep '^modVersion=' gradle.properties | cut -d= -f2 | tr -d '\r')"
-          minecraft_version="$(grep '^minecraftVersion=' gradle.properties | cut -d= -f2 | tr -d '\r')"
-
-          if [ "$game_version" != "$minecraft_version" ]; then
-            echo "::error::Branch is for $game_version but gradle.properties has minecraftVersion=$minecraft_version"
-            exit 1
-          fi
-          echo "value=${game_version}_${mod_version}-${channel}" >> "$GITHUB_OUTPUT"
-
-      - name: Build Neoforge
-        run: ./gradlew :neoforge:remapJar -PmodVersion=${{ steps.version.outputs.value }}
-
-      - name: Build Fabric
-        run: ./gradlew :fabric:remapJar -PmodVersion=${{ steps.version.outputs.value }}
-
-      - name: Publish Neoforge to Modrinth
-        run: ./gradlew :neoforge:modrinth -PmodVersion=${{ steps.version.outputs.value }}
+      - name: Build and Publish
+        run: ./gradlew remapJar modrinth -x :common:modrinth -PmodVersion="${BRANCH#*/}_$TAG"
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-
-      - name: Publish Fabric to Modrinth
-        run: ./gradlew :fabric:modrinth -PmodVersion=${{ steps.version.outputs.value }}
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CHANGELOG: ${{ github.event.release.body }}
+          BRANCH: ${{ matrix.branch }}
+          TAG: ${{ github.event.release.tag_name }}
