@@ -38,7 +38,7 @@ jobs:
       - name: Read Versions
         id: versions
         run: | # versions=["1.20.1","1.21.1"]
-          versions=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^versions/||p')
+          versions=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^sources/||p')
           echo "versions=$(jq -Rnc '[inputs]' <<< "$versions")" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +61,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          ref: versions/${{ matrix.game }}
+          ref: sources/${{ matrix.game }}
 
       - name: Write Properties
         uses: christian-draeger/write-properties@1.1.0
@@ -96,7 +96,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
-          ref: versions/${{ matrix.game }}
+          ref: sources/${{ matrix.game }}
 
       - name: Checkout Changelog
         uses: actions/checkout@v4
