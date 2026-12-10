@@ -12,17 +12,16 @@ jobs:
       contents: read
 
     outputs:
-      branches: ${{ steps.release.outputs.branches }}
+      branches: ${{ steps.branches.outputs.branches }}
 
     steps:
-      - name: Read Release
-        id: release
-        run: | # tag=0.0.1-alpha -> branches=["alpha/1.20.1","alpha/1.21.1"]
-          branches=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | grep "^${TAG##*-}/")
+      - name: Read Branches
+        id: branches
+        run: | # branches=["versions/1.20.1","versions/1.21.1"]
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | grep '^versions/')
           echo "branches=$(jq -Rnc '[inputs]' <<< "$branches")" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
 
   publish:
     needs: branches
@@ -52,7 +51,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and Publish
-        run: ./gradlew remapJar modrinth -x :common:modrinth -PmodVersion="${BRANCH#*/}_$TAG"
+        run: ./gradlew remapJar modrinth -x :common:modrinth -PmodVersion="${BRANCH#versions/}_$TAG"
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CHANGELOG: ${{ github.event.release.body }}
