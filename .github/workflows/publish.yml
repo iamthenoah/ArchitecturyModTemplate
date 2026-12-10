@@ -51,7 +51,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and Publish
-        run: ./gradlew remapJar modrinth -x :common:modrinth -PmodVersion="${BRANCH#versions/}_$TAG"
+        run: bash gradlew remapJar modrinth -x :common:modrinth -PmodVersion="${BRANCH#versions/}_$TAG"
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CHANGELOG: ${{ github.event.release.body }}
