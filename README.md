@@ -12,7 +12,7 @@ To support a new game version, branch off an existing `versions/*` branch, renam
 ## Setup
 
 1. Create a project on Modrinth.
-2. Set `MODRINTH_ID` in `.github/workflows/publish.yml` to its slug.
+2. Set `MODRINTH_ID` in `.github/workflows/publish.yml` to its project ID (not the slug).
 3. Add a `MODRINTH_TOKEN` repository secret with permission to write projects and create versions.
 4. Set `modId`, `modGroup`, `modName` and the other mod properties in `gradle.properties` on each `versions/*` branch.
 

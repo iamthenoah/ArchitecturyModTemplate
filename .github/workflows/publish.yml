@@ -130,4 +130,4 @@ jobs:
           changelog-file: master/CHANGELOG.md
           loaders: ${{ matrix.loader }}
           game-versions: ${{ matrix.game }}
-          dependencies: architectury-api(required)
+          dependencies: architectury-api(required){modrinth:lhGA9TYQ}
