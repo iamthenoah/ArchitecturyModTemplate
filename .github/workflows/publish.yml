@@ -55,10 +55,8 @@ jobs:
         run: ./gradlew :neoforge:modrinth -PmodVersion=${{ steps.version.outputs.value }}
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CHANGELOG: ${{ github.event.head_commit.message }}
 
       - name: Publish Fabric to Modrinth
         run: ./gradlew :fabric:modrinth -PmodVersion=${{ steps.version.outputs.value }}
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CHANGELOG: ${{ github.event.head_commit.message }}

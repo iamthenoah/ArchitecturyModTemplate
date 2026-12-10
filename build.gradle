@@ -78,8 +78,8 @@ subprojects {
         token = System.getenv('MODRINTH_TOKEN')
         gameVersions = [minecraftVersion]
         projectId = project.archivesBaseName
-        versionType = version?.split('-')[1] ?: 'alpha'
-        changelog = System.getenv('CHANGELOG')
+        versionType = version.toString().contains('-') ? version.toString().split('-')[1] : 'alpha'
+        changelog = rootProject.file('docs/CHANGELOG.md').text
         syncBodyFrom = rootProject.file("docs/COVER.md").text
         uploadFile = remapJar
 
