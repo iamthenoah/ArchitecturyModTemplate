@@ -1,8 +1,11 @@
 name: Publish
 
 on:
-  release:
-    types: [published]
+  push:
+    branches:
+      - 'release/**'
+      - 'beta/**'
+      - 'alpha/**'
 
 jobs:
   publish:
@@ -27,20 +30,35 @@ jobs:
       - name: Make Gradlew Executable
         run: chmod +x ./gradlew
 
+      # branch `alpha/1.21.2` with `modVersion=0.0.1` gives `1.21.2_0.0.1-alpha`
+      - name: Read Version
+        id: version
+        run: |
+          channel="${GITHUB_REF_NAME%%/*}"
+          game_version="${GITHUB_REF_NAME#*/}"
+          mod_version="$(grep '^modVersion=' gradle.properties | cut -d= -f2 | tr -d '\r')"
+          minecraft_version="$(grep '^minecraftVersion=' gradle.properties | cut -d= -f2 | tr -d '\r')"
+
+          if [ "$game_version" != "$minecraft_version" ]; then
+            echo "::error::Branch is for $game_version but gradle.properties has minecraftVersion=$minecraft_version"
+            exit 1
+          fi
+          echo "value=${game_version}_${mod_version}-${channel}" >> "$GITHUB_OUTPUT"
+
       - name: Build Neoforge
-        run: ./gradlew :neoforge:remapJar
+        run: ./gradlew :neoforge:remapJar -PmodVersion=${{ steps.version.outputs.value }}
 
       - name: Build Fabric
-        run: ./gradlew :fabric:remapJar
+        run: ./gradlew :fabric:remapJar -PmodVersion=${{ steps.version.outputs.value }}
 
       - name: Publish Neoforge to Modrinth
-        run: ./gradlew :neoforge:modrinth
+        run: ./gradlew :neoforge:modrinth -PmodVersion=${{ steps.version.outputs.value }}
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CHANGELOG: ${{ github.event.release.body }}
+          CHANGELOG: ${{ github.event.head_commit.message }}
 
       - name: Publish Fabric to Modrinth
-        run: ./gradlew :fabric:modrinth
+        run: ./gradlew :fabric:modrinth -PmodVersion=${{ steps.version.outputs.value }}
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CHANGELOG: ${{ github.event.release.body }}
+          CHANGELOG: ${{ github.event.head_commit.message }}
