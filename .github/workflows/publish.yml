@@ -5,7 +5,7 @@ on:
     types: [published]
 
 env:
-  MODRINTH_ID: myexamplemod
+  MODRINTH_ID: kf6Aj4L1
 
 jobs:
   description:
