@@ -32,18 +32,25 @@ jobs:
       contents: read
 
     outputs:
-      versions: ${{ steps.versions.outputs.versions }}
+      targets: ${{ steps.versions.outputs.targets }}
 
     steps:
+      # targets=[{"game":"1.21.1","loader":"fabric"}] from each branch's loaders property
       - name: Read Versions
         id: versions
-        run: | # versions=["1.20.1","1.21.1"]
-          versions=$(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^sources/||p')
-          echo "versions=$(jq -Rnc '[inputs]' <<< "$versions")" >> "$GITHUB_OUTPUT"
+        run: |
+          targets='[]'
+          for game in $(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^sources/||p'); do
+            properties=$(gh api "repos/$GITHUB_REPOSITORY/contents/gradle.properties?ref=sources/$game" -H 'Accept: application/vnd.github.raw')
+            for loader in $(sed -n 's/^loaders=//p' <<< "$properties" | tr -d '\r' | tr ',' ' '); do
+              targets=$(jq -c --arg game "$game" --arg loader "$loader" '. + [{game: $game, loader: $loader}]' <<< "$targets")
+            done
+          done
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
 
-  bump:
+  publish:
     needs: versions
     runs-on: ubuntu-latest
 
@@ -51,43 +58,9 @@ jobs:
       contents: write
 
     strategy:
-      matrix:
-        game: ${{ fromJSON(needs.versions.outputs.versions) }}
-
-    env:
-      VERSION: ${{ matrix.game }}_${{ github.event.release.tag_name }}
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          ref: sources/${{ matrix.game }}
-
-      - name: Write Properties
-        uses: jacobtomlinson/gha-find-replace@v3
-        with:
-          include: gradle.properties
-          find: modVersion=.*
-          replace: modVersion=${{ env.VERSION }}
-
-      - name: Commit Properties
-        uses: stefanzweifel/git-auto-commit-action@v7
-        with:
-          commit_message: Bump modVersion to ${{ env.VERSION }}
-          file_pattern: gradle.properties
-
-  publish:
-    needs: [versions, bump]
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-
-    strategy:
       fail-fast: false
       matrix:
-        game: ${{ fromJSON(needs.versions.outputs.versions) }}
-        loader: [fabric, neoforge]
+        include: ${{ fromJSON(needs.versions.outputs.targets) }}
 
     env:
       VERSION: ${{ matrix.game }}_${{ github.event.release.tag_name }}
@@ -105,17 +78,22 @@ jobs:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
 
-      - name: Setup JDK 21
+      - name: Read Java Version
+        id: java
+        run: echo "version=$(sed -n 's/^javaVersion=//p' gradle.properties | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      - name: Setup JDK ${{ steps.java.outputs.version }}
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: 21
+          java-version: ${{ steps.java.outputs.version }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # the version is only passed to the build here; it is committed once published
       - name: Building on ${{ matrix.loader }}
-        run: bash gradlew :$LOADER:remapJar
+        run: bash gradlew :$LOADER:build -PmodVersion=$VERSION
         env:
           LOADER: ${{ matrix.loader }}
 
@@ -131,3 +109,16 @@ jobs:
           loaders: ${{ matrix.loader }}
           game-versions: ${{ matrix.game }}
           dependencies: architectury-api(required){modrinth:lhGA9TYQ}
+
+      - name: Write Properties
+        uses: jacobtomlinson/gha-find-replace@v3
+        with:
+          include: gradle.properties
+          find: modVersion=.*
+          replace: modVersion=${{ env.VERSION }}
+
+      - name: Commit Properties
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: Bump modVersion to ${{ env.VERSION }}
+          file_pattern: gradle.properties
