@@ -18,7 +18,18 @@ To support a new game version, branch off an existing `sources/*` branch, rename
 
 ## Publishing
 
+### On release
+
 1. Update `CHANGELOG.md` and `COVER.md` on `master`.
 2. Create a GitHub release on `master` tagged `<mod version>-<channel>`, e.g. `0.0.1-alpha`. The channel is `alpha`, `beta` or `release`.
 
-Every `sources/*` branch is then built and published to Modrinth as `<game version>_<tag>`, e.g. `1.21.1_0.0.1-alpha`. The new `modVersion` is committed back to each branch, and `COVER.md` is synced as the Modrinth description.
+Every `sources/*` branch is then built for each loader in its `loaders` property and published to Modrinth as `<game version>_<tag>`, e.g. `1.21.1_0.0.1-alpha`. Once every build is published, the new `modVersion` is committed back to each branch, and `COVER.md` is synced as the Modrinth description.
+
+### Manually
+
+Run the Publish workflow from the Actions tab with:
+
+- `tag`: the version to publish, e.g. `0.0.1-alpha`. No GitHub release is needed for it.
+- `targets`: what to publish, separated by spaces or commas. A game version publishes all its loaders, e.g. `1.21.1`, and `<game version>:<loader>` publishes one, e.g. `1.21.1:fabric`. Leave it empty to publish everything.
+
+Each target is built from the current state of its `sources/*` branch and published like a release. Once every build is published, `modVersion` is committed to every `sources/*` branch, not only the ones published. Publishing a tag that is already on Modrinth for the same game version and loader creates a duplicate version.
