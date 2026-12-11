@@ -33,20 +33,19 @@ jobs:
 
     outputs:
       targets: ${{ steps.versions.outputs.targets }}
+      games: ${{ steps.versions.outputs.games }}
 
     steps:
       # targets=[{"game":"1.21.1","loader":"fabric"}] from each branch's loaders property
       - name: Read Versions
         id: versions
         run: |
-          targets='[]'
-          for game in $(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^sources/||p'); do
-            properties=$(gh api "repos/$GITHUB_REPOSITORY/contents/gradle.properties?ref=sources/$game" -H 'Accept: application/vnd.github.raw')
-            for loader in $(sed -n 's/^loaders=//p' <<< "$properties" | tr -d '\r' | tr ',' ' '); do
-              targets=$(jq -c --arg game "$game" --arg loader "$loader" '. + [{game: $game, loader: $loader}]' <<< "$targets")
-            done
-          done
+          targets=$(for game in $(gh api "repos/$GITHUB_REPOSITORY/branches" --paginate --jq '.[].name' | sed -n 's|^sources/||p'); do
+            gh api "repos/$GITHUB_REPOSITORY/contents/gradle.properties?ref=sources/$game" -H 'Accept: application/vnd.github.raw' \
+              | sed -n 's/^loaders=//p' | tr -d '\r ' | tr ',' '\n' | sed "s|^|$game |"
+          done | jq -Rnc '[inputs | split(" ") | {game: .[0], loader: .[1]}]')
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "games=$(jq -c 'map(.game) | unique' <<< "$targets")" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -55,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write
+      contents: read
 
     strategy:
       fail-fast: false
@@ -91,7 +90,6 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # the version is only passed to the build here; it is committed once published
       - name: Building on ${{ matrix.loader }}
         run: bash gradlew :$LOADER:build -PmodVersion=$VERSION
         env:
@@ -109,6 +107,27 @@ jobs:
           loaders: ${{ matrix.loader }}
           game-versions: ${{ matrix.game }}
           dependencies: architectury-api(required){modrinth:lhGA9TYQ}
+
+  bump:
+    needs: [versions, publish]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        game: ${{ fromJSON(needs.versions.outputs.games) }}
+
+    env:
+      VERSION: ${{ matrix.game }}_${{ github.event.release.tag_name }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: sources/${{ matrix.game }}
 
       - name: Write Properties
         uses: jacobtomlinson/gha-find-replace@v3
