@@ -25,7 +25,7 @@
     "${modId}.fabric.mixins.json"
   ],
   "depends": {
-    "java": ">=21",
+    "java": ">=25",
     "fabric-api": "*",
     "fabricloader": ">=${fabricLoaderVersion}",
     "architectury": ">=${architecturyApiVersion}",

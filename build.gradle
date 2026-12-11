@@ -1,7 +1,7 @@
 plugins {
-    id 'dev.architectury.loom' version '1.11-SNAPSHOT' apply false
+    id 'dev.architectury.loom-no-remap' version '1.17-SNAPSHOT' apply false
     id 'com.gradleup.shadow' version '8.3.6' apply false
-    id 'architectury-plugin' version '3.4-SNAPSHOT'
+    id 'architectury-plugin' version '3.5-SNAPSHOT'
 }
 
 architectury {
@@ -14,7 +14,7 @@ allprojects {
 }
 
 subprojects {
-    apply plugin: 'dev.architectury.loom'
+    apply plugin: 'dev.architectury.loom-no-remap'
     apply plugin: 'architectury-plugin'
     apply plugin: 'maven-publish'
     apply plugin: 'com.gradleup.shadow'
@@ -37,38 +37,51 @@ subprojects {
         archivesName = modId
     }
 
-    loom {
-        silentMojangMappingsLicense()
+    repositories {
+        maven { url = 'https://maven.neoforged.net/releases/' }
     }
-
     dependencies {
         minecraft "net.minecraft:minecraft:$minecraftVersion"
-        mappings loom.officialMojangMappings()
     }
 
     java {
         withSourcesJar()
-
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
     }
     shadowJar {
         configurations = [project.configurations.shadowBundle]
-        archiveClassifier = 'dev-shadow'
+        archiveClassifier = ''
     }
-    remapJar {
-        inputFile.set shadowJar.archiveFile
+    jar {
+        archiveClassifier = 'slim'
+    }
+    assemble.dependsOn shadowJar
+}
+
+configure(subprojects.findAll { it.name != 'common' }) {
+    architectury {
+        platformSetupLoomIde()
+        loader(name)
     }
 
-    tasks.withType(JavaCompile).configureEach {
-        it.options.release = 21
+    def platform = configurations.names.find { it.equalsIgnoreCase("development$name") } - 'development'
+
+    configurations.named("development$platform") {
+        extendsFrom configurations.common
     }
 
-    afterEvaluate {
-        if (tasks.findByName('processResources') && project.name != 'common') {
-            tasks.named('processResources') {
-                from(project(':common').file('src/main/resources/renourisheddelight.png'))
-            }
+    dependencies {
+        common(project(':common')) { transitive = false }
+        shadowBundle project(path: ':common', configuration: 'shadowRuntimeElements')
+    }
+
+    processResources {
+        def properties = project.properties.findAll { _, value -> value instanceof CharSequence }
+        inputs.properties(properties)
+
+        filesMatching(['*.mod.json', 'META-INF/*mods.toml']) {
+            expand(properties)
         }
+        from(project(':common').file("src/main/resources/${modId}.png"))
     }
 }
